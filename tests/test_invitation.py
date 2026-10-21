@@ -175,3 +175,11 @@ def test_invitation_from_sender_who_is_no_longer_an_active_admin_is_void(api, al
     assert bob_api.delete(f"/invitation/incoming/{invitation['uid']}/").status_code == 404
     assert bob_api.get("/invitation/incoming/").data["data"] == []
     assert bob_api.get(f"/collection/{col_uid}/").status_code == 404
+
+
+def test_invite_to_collection_of_other_user_looks_like_missing_collection(api, alice, bob, col_uid):
+    bob_api = api.as_user(bob)
+    foreign = bob_api.post("/invitation/outgoing/", invitation_payload(col_uid, "alice"))
+    missing = bob_api.post("/invitation/outgoing/", invitation_payload(uid(), "alice"))
+    assert foreign.status_code == 404
+    assert foreign.data == missing.data
