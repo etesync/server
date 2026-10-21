@@ -249,3 +249,43 @@ def test_dep_is_scoped_to_collection(api, alice, bob, items_api, col_uid):
     assert batch(items_api, col_uid, [mine]).status_code == 200
     resp = batch(items_api, col_uid, [item_payload()], deps=[{"uid": mine["uid"], "etag": mine["content"]["uid"]}])
     assert resp.status_code == 200, resp.data
+
+
+@pytest.fixture
+def chunk_uid_of_alice(api, alice):
+    """The uid of a chunk in one of alice's collections, which bob cannot access."""
+    chunk_uid = uid()
+    payload = collection_payload()
+    payload["item"]["content"]["chunks"] = [[chunk_uid, b"ciphertext of alice"]]
+    assert api.as_user(alice).post("/collection/", payload).status_code == 201
+    return chunk_uid
+
+
+def test_reference_to_chunk_of_other_collection_needs_content(api, bob, chunk_uid_of_alice):
+    from etebase_server.django import models
+
+    bob_api = api.as_user(bob)
+    payload = collection_payload()
+    payload["item"]["content"]["chunks"] = [[chunk_uid_of_alice, None]]
+    resp = bob_api.post("/collection/", payload)
+    assert resp.status_code == 400
+    assert resp.data["code"] == "chunk_no_content"
+    assert not models.RevisionChunkRelation.objects.filter(
+        chunk__uid=chunk_uid_of_alice, revision__item__collection__owner__username=bob.username
+    ).exists()
+    assert b"ciphertext of alice" not in bob_api.get("/collection/").content
+
+
+def test_chunk_with_uid_of_other_collection_is_stored_in_own_collection(api, bob, chunk_uid_of_alice):
+    from etebase_server.django import models
+
+    bob_api = api.as_user(bob)
+    payload = collection_payload()
+    assert bob_api.post("/collection/", payload).status_code == 201
+    col_uid = payload["item"]["uid"]
+    item = item_payload(chunks=[[chunk_uid_of_alice, b"ciphertext of bob"]])
+    assert batch(bob_api, col_uid, [item]).status_code == 200
+
+    assert models.CollectionItemChunk.objects.filter(uid=chunk_uid_of_alice).count() == 2
+    resp = bob_api.get(f"/collection/{col_uid}/item/{item['uid']}/")
+    assert resp.data["content"]["chunks"] == [[chunk_uid_of_alice, b"ciphertext of bob"]]
