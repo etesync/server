@@ -119,3 +119,37 @@ def test_ticket_expires_after_validity_seconds(api, alice, collection):
     ticket = subscribe(api.as_user(alice), collection["item"]["uid"])
     # redis-py takes `ex` in seconds
     assert 0 < redis.Redis.from_url(t.cast(str, redisw.redis_uri)).ttl(ticket) <= TICKET_VALIDITY_SECONDS
+
+
+def channel_subscribers(col_uid) -> int:
+    import time
+
+    import redis
+
+    from etebase_server.fastapi.redis import redisw
+
+    r = redis.Redis.from_url(t.cast(str, redisw.redis_uri))
+    # The server releases the connection asynchronously after the session ends.
+    for _ in range(50):
+        count = dict(r.pubsub_numsub(f"col.{col_uid}"))[f"col.{col_uid}".encode()]
+        if count == 0:
+            break
+        time.sleep(0.05)
+    return count
+
+
+@pytest.mark.parametrize("refused", [False, True], ids=["closed", "refused"])
+def test_session_releases_its_subscription(api, client, alice, collection, refused):
+    from starlette.websockets import WebSocketDisconnect
+
+    col_uid = collection["item"]["uid"]
+    ticket = subscribe(api.as_user(alice), col_uid)
+    if refused:
+        deactivate(alice)
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect(f"/api/v1/ws/{ticket}/") as ws:
+                ws.receive_bytes()
+    else:
+        with client.websocket_connect(f"/api/v1/ws/{ticket}/") as ws:
+            ws.receive_bytes()  # Catch-up
+    assert channel_subscribers(col_uid) == 0
