@@ -133,6 +133,38 @@ def test_change_password(api, alice):
     assert resp.data["user"]["encryptedContent"] == b"new content"
 
 
+def test_change_password_ends_other_sessions(api, alice, bob):
+    import nacl.signing
+
+    other_device = api.login(alice).data["token"]
+    data = api.login_response(
+        alice,
+        action="changePassword",
+        extra={"loginPubkey": bytes(nacl.signing.SigningKey.generate().verify_key), "encryptedContent": b"new"},
+    )
+    assert api.as_user(alice).post("/authentication/change_password/", data).status_code == 204
+
+    # The session that changed the password keeps working, the others of the same user end.
+    assert api.get("/collection/", token=alice.token).status_code == 200
+    assert api.get("/collection/", token=other_device).status_code == 401
+    assert api.get("/collection/", token=bob.token).status_code == 200
+
+
+def test_rejected_password_change_keeps_sessions(api, alice, bob):
+    import nacl.signing
+
+    other_device = api.login(alice).data["token"]
+    data = api.login_response(
+        alice, action="changePassword", extra={"loginPubkey": b"k" * 32, "encryptedContent": b"x"}
+    )
+    data["signature"] = nacl.signing.SigningKey.generate().sign(data["response"]).signature
+    resp = api.as_user(alice).post("/authentication/change_password/", data)
+    assert resp.status_code == 401
+    assert resp.data["code"] == "login_bad_signature"
+    assert api.get("/collection/", token=other_device).status_code == 200
+    assert api.login(alice).status_code == 200
+
+
 def test_dashboard_url_not_supported(api, alice):
     resp = api.as_user(alice).post("/authentication/dashboard_url/")
     assert resp.status_code == 400
