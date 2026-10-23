@@ -180,3 +180,20 @@ def test_dashboard_url_not_supported(api, alice):
     resp = api.as_user(alice).post("/authentication/dashboard_url/")
     assert resp.status_code == 400
     assert resp.data["code"] == "not_supported"
+
+
+@pytest.fixture
+def shared_email(alice, bob):
+    """An email used by both alice and bob, which identifies neither of them."""
+    from etebase_server.myauth.models import get_typed_user_model
+
+    get_typed_user_model().objects.filter(username__in=["alice", "bob"]).update(email="shared@example.com")
+    return "shared@example.com"
+
+
+def test_login_challenge_with_shared_email(api, shared_email):
+    resp = api.post("/authentication/login_challenge/", {"username": shared_email}, token=None)
+    assert resp.status_code == 401
+    assert (
+        resp.data == api.post("/authentication/login_challenge/", {"username": "nobody@example.com"}, token=None).data
+    )

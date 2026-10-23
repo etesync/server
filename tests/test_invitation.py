@@ -183,3 +183,15 @@ def test_invite_to_collection_of_other_user_looks_like_missing_collection(api, a
     missing = bob_api.post("/invitation/outgoing/", invitation_payload(uid(), "alice"))
     assert foreign.status_code == 404
     assert foreign.data == missing.data
+
+
+def test_lookups_by_shared_email_look_like_unknown_email(api, alice, bob, col_uid):
+    from etebase_server.myauth.models import get_typed_user_model
+
+    get_typed_user_model().objects.filter(username__in=["alice", "bob"]).update(email="shared@example.com")
+    alice_api = api.as_user(alice)
+    for email in ["shared@example.com", "nobody@example.com"]:
+        resp = alice_api.get("/invitation/outgoing/fetch_user_profile/", params={"username": email})
+        assert resp.status_code == 404, email
+        resp = alice_api.post("/invitation/outgoing/", invitation_payload(col_uid, email))
+        assert resp.status_code == 404, email

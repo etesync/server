@@ -289,3 +289,9 @@ def test_chunk_with_uid_of_other_collection_is_stored_in_own_collection(api, bob
     assert models.CollectionItemChunk.objects.filter(uid=chunk_uid_of_alice).count() == 2
     resp = bob_api.get(f"/collection/{col_uid}/item/{item['uid']}/")
     assert resp.data["content"]["chunks"] == [[chunk_uid_of_alice, b"ciphertext of bob"]]
+
+
+def test_get_missing_item(items_api, col_uid):
+    resp = items_api.get(f"/collection/{col_uid}/item/{uid()}/")
+    assert resp.status_code == 404
+    assert resp.data["code"] == "does_not_exist"
