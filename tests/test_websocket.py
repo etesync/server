@@ -1,3 +1,5 @@
+import typing as t
+
 import pytest
 
 from .conftest import item_payload, unpack
@@ -106,3 +108,14 @@ def test_user_deactivated_after_getting_a_ticket_cannot_subscribe(api, client, a
         with client.websocket_connect(f"/api/v1/ws/{ticket}/") as ws:
             ws.receive_bytes()
     assert exc.value.code == 1008
+
+
+def test_ticket_expires_after_validity_seconds(api, alice, collection):
+    import redis
+
+    from etebase_server.fastapi.redis import redisw
+    from etebase_server.fastapi.routers.websocket import TICKET_VALIDITY_SECONDS
+
+    ticket = subscribe(api.as_user(alice), collection["item"]["uid"])
+    # redis-py takes `ex` in seconds
+    assert 0 < redis.Redis.from_url(t.cast(str, redisw.redis_uri)).ttl(ticket) <= TICKET_VALIDITY_SECONDS
