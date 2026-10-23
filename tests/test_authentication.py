@@ -1,3 +1,5 @@
+import pytest
+
 from .conftest import pack, signup_payload, unpack
 
 
@@ -105,6 +107,15 @@ def test_bad_token(api):
     resp = api.get("/collection/", token="nope")
     assert resp.status_code == 401
     assert resp.data["code"] == "authentication_failed"
+
+
+@pytest.mark.parametrize(
+    "header", ["Token", "Token ", "Token with spaces"], ids=["no-credentials", "empty", "extra-parts"]
+)
+def test_malformed_authorization_header(api, header):
+    resp = api.client.get("/api/v1/collection/", headers={"Authorization": header, "Accept": "application/msgpack"})
+    assert resp.status_code == 401
+    assert unpack(resp.content)["code"] == "authentication_failed"
 
 
 def test_missing_token(api):
