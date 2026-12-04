@@ -1,6 +1,6 @@
 import pytest
 
-from .conftest import item_payload, uid
+from .conftest import collection_payload, item_payload, uid
 
 
 @pytest.fixture
@@ -162,9 +162,20 @@ def test_chunks(items_api, col_uid):
     assert resp.data["content"]["chunks"] == [[chunk_uid, b"\x00chunk\xff" * 100]]
 
 
-@pytest.mark.xfail(strict=True, reason="Pre-existing bug: the error has no field, so building the response fails (500)")
 def test_chunk_without_content(items_api, col_uid):
-    resp = batch(items_api, col_uid, [item_payload(chunks=[[uid(), None]])])
+    item = item_payload(chunks=[[uid(), None]])
+    resp = batch(items_api, col_uid, [item])
+    assert resp.status_code == 409
+    assert resp.data["code"] == "item_failed"
+    assert resp.data["errors"] == [
+        {"code": "chunk_no_content", "detail": "Tried to create a new chunk without content", "field": item["uid"]}
+    ]
+
+
+def test_create_collection_with_chunk_without_content(api, alice):
+    payload = collection_payload()
+    payload["item"]["content"]["chunks"] = [[uid(), None]]
+    resp = api.as_user(alice).post("/collection/", payload)
     assert resp.status_code == 400
     assert resp.data["code"] == "chunk_no_content"
 

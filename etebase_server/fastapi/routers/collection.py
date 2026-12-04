@@ -311,7 +311,7 @@ def process_revisions_for_item(item: models.CollectionItem, revision_data: Colle
                 chunk_obj.chunkFile.save("IGNORED", ContentFile(content))
                 chunk_obj.save()
             else:
-                raise ValidationError("chunk_no_content", "Tried to create a new chunk without content")
+                raise ValidationError("chunk_no_content", "Tried to create a new chunk without content", field=item.uid)
 
         chunks_objs.append(chunk_obj)
 

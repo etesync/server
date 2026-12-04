@@ -121,9 +121,6 @@ def test_invitation_list_pagination(api, alice, col_uid):
     assert resp.data["done"] is True
 
 
-@pytest.mark.xfail(
-    strict=True, raises=Exception, reason="Bug: a collection type uid owned by another user is unhandled (500)"
-)
 def test_accept_with_collection_type_of_other_user(api, alice, bob, collection, col_uid):
     invitation = invitation_payload(col_uid, "bob")
     api.as_user(alice).post("/invitation/outgoing/", invitation)
@@ -133,3 +130,16 @@ def test_accept_with_collection_type_of_other_user(api, alice, bob, collection, 
         {"collectionType": collection["collectionType"], "encryptionKey": b"key"},
     )
     assert resp.status_code == 400
+    assert resp.data["code"] == "bad_collection_type"
+
+
+def test_accept_when_already_member(api, alice, bob, col_uid):
+    share_collection(api, alice, bob, col_uid)
+    invitation = invitation_payload(col_uid, "bob")
+    assert api.as_user(alice).post("/invitation/outgoing/", invitation).status_code == 201
+    resp = api.as_user(bob).post(
+        f"/invitation/incoming/{invitation['uid']}/accept/",
+        {"collectionType": secrets.token_bytes(32), "encryptionKey": b"key"},
+    )
+    assert resp.status_code == 409
+    assert resp.data["code"] == "member_exists"

@@ -155,7 +155,11 @@ def validate_login_request(
 ):
     enc_key = get_encryption_key(bytes(user.userinfo.salt))
     box = nacl.secret.SecretBox(enc_key)
-    challenge_data = msgpack_decode(box.decrypt(validated_data.challenge))
+    try:
+        challenge_data = msgpack_decode(box.decrypt(validated_data.challenge))
+    except nacl.exceptions.CryptoError:
+        # Encrypted for another user (the key is derived from the user's salt), or tampered with.
+        raise HttpError("invalid_challenge", "Login challenge is invalid")
     now = int(datetime.now().timestamp())
     if validated_data.action != expected_action:
         raise HttpError("wrong_action", f'Expected "{expected_action}" but got something else')

@@ -1,5 +1,3 @@
-import pytest
-
 from .conftest import pack, signup_payload, unpack
 
 
@@ -85,9 +83,6 @@ def test_login_wrong_host(api, alice):
     assert resp.data["code"] == "wrong_host"
 
 
-@pytest.mark.xfail(
-    strict=True, raises=Exception, reason="Bug: another user's challenge fails to decrypt, unhandled (500)"
-)
 def test_login_with_other_users_challenge(api, alice, bob):
     data = api.login_response(alice)
     response = unpack(data["response"])
@@ -95,6 +90,7 @@ def test_login_with_other_users_challenge(api, alice, bob):
     raw = pack(response)
     resp = api.post("/authentication/login/", {"response": raw, "signature": bob.login_key.sign(raw).signature})
     assert resp.status_code == 400
+    assert resp.data["code"] == "invalid_challenge"
 
 
 def test_logout(api, alice):
