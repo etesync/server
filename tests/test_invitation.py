@@ -119,3 +119,17 @@ def test_invitation_list_pagination(api, alice, col_uid):
     resp = api.as_user(alice).get("/invitation/outgoing/", params={"iterator": resp.data["iterator"]})
     assert len(resp.data["data"]) == 1
     assert resp.data["done"] is True
+
+
+@pytest.mark.xfail(
+    strict=True, raises=Exception, reason="Bug: a collection type uid owned by another user is unhandled (500)"
+)
+def test_accept_with_collection_type_of_other_user(api, alice, bob, collection, col_uid):
+    invitation = invitation_payload(col_uid, "bob")
+    api.as_user(alice).post("/invitation/outgoing/", invitation)
+    resp = api.as_user(bob).post(
+        f"/invitation/incoming/{invitation['uid']}/accept/",
+        # Collection type uids are unique across users; this one is alice's.
+        {"collectionType": collection["collectionType"], "encryptionKey": b"key"},
+    )
+    assert resp.status_code == 400

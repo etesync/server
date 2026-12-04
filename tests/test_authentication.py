@@ -1,4 +1,6 @@
-from .conftest import signup_payload
+import pytest
+
+from .conftest import pack, signup_payload, unpack
 
 
 def test_is_etebase(api):
@@ -83,6 +85,18 @@ def test_login_wrong_host(api, alice):
     assert resp.data["code"] == "wrong_host"
 
 
+@pytest.mark.xfail(
+    strict=True, raises=Exception, reason="Bug: another user's challenge fails to decrypt, unhandled (500)"
+)
+def test_login_with_other_users_challenge(api, alice, bob):
+    data = api.login_response(alice)
+    response = unpack(data["response"])
+    response["username"] = "bob"
+    raw = pack(response)
+    resp = api.post("/authentication/login/", {"response": raw, "signature": bob.login_key.sign(raw).signature})
+    assert resp.status_code == 400
+
+
 def test_logout(api, alice):
     user_api = api.as_user(alice)
     assert user_api.post("/authentication/logout/").status_code == 204
@@ -99,8 +113,8 @@ def test_bad_token(api):
 
 def test_missing_token(api):
     resp = api.get("/collection/", token=None)
-    # Clients only check for an error here; the exact code changed between FastAPI versions (403 -> 401).
-    assert resp.status_code in (401, 403)
+    # This was 403 before FastAPI 0.12x (APIKeyHeader changed to 401).
+    assert resp.status_code == 401
 
 
 def test_change_password(api, alice):
