@@ -14,8 +14,8 @@ classifiers = [
 ]
 dependencies = [
     "django>=5.2,<6.0",
-    "msgpack",
-    "pynacl",
+    "msgpack>=1.2.3",
+    "pynacl>=1.6.2",
     "fastapi>=0.104",
     "pydantic>=2.0.0",
     "typing_extensions",

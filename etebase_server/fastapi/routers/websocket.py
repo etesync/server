@@ -61,6 +61,8 @@ async def load_websocket_ticket(websocket: WebSocket, ticket: str) -> t.Optional
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return None
     await redisw.redis.delete(ticket)
+    # The Redis client is created without decode_responses, so values are bytes.
+    assert isinstance(content, bytes)
     return TicketInner(**msgpack_decode(content))
 
 
