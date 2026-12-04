@@ -11,15 +11,11 @@ An [Etebase](https://www.etebase.com) (EteSync 2.0) server so you can run your o
 
 ## Requirements
 
-Etebase requires Python 3.11 or newer and has a few Python dependencies (listed in `pyproject.toml`, and pinned in `uv.lock` and `requirements.txt`).
+Etebase requires Python 3.11 or newer and has a few Python dependencies (listed in `pyproject.toml` and pinned in `uv.lock`).
 
 ## From source
 
-Before installing the Etebase server make sure you install `virtualenv` (for **Python 3**):
-
-* Arch Linux: `pacman -S python-virtualenv`
-* Debian/Ubuntu: `apt-get install python3-virtualenv`
-* Mac/Windows (WSL)/Other Linux: install virtualenv or just skip the instructions mentioning virtualenv.
+Before installing the Etebase server make sure you install [uv](https://docs.astral.sh/uv/getting-started/installation/), which manages the Python version and dependencies for you.
 
 Then just clone the git repo and set up this app:
 
@@ -28,12 +24,11 @@ git clone https://github.com/etesync/server.git etebase
 
 cd etebase
 
-# Set up the environment and deps
-virtualenv -p python3 .venv  # If doesn't work, try: virtualenv3 .venv
-source .venv/bin/activate
-
-pip install -r requirements.txt
+# Set up the environment (in .venv) and install the pinned dependencies
+uv sync --no-dev
 ```
+
+The commands below are run with `uv run`, which uses that environment (alternatively, activate it with `source .venv/bin/activate` and drop the `uv run` prefix).
 
 # Configuration
 
@@ -59,20 +54,20 @@ generation purposes. See below for how default configuration of
 
 Now you can initialise our django app.
 
-```
-./manage.py migrate
+```shell
+uv run ./manage.py migrate
 ```
 
 Create static files:
 
-```
-./manage.py collectstatic
+```shell
+uv run ./manage.py collectstatic
 ```
 
 And you are done! You can now run the debug server just to see everything works as expected by running:
 
-```
-uvicorn etebase_server.asgi:application --host 0.0.0.0 --port 8000
+```shell
+uv run uvicorn etebase_server.asgi:application --host 0.0.0.0 --port 8000
 ```
 
 Using the debug server in production is not recommended, so please read the following section for a proper deployment.
@@ -96,8 +91,8 @@ The server stores user data in two different locations that need to be backed up
 
 Create yourself an admin user:
 
-```
-./manage.py createsuperuser
+```shell
+uv run ./manage.py createsuperuser
 ```
 
 At this stage you need to create accounts to be used with the EteSync apps. To do that, please go to:
@@ -128,9 +123,11 @@ for more information about the `SECRET_KEY` and its uses.
 ## Updating from version 0.5.0 onwards
 
 First, run `git pull --rebase` to update this repository.
-Then, inside the virtualenv:
-1. Run `pip install -U -r requirements.txt` to update the dependencies.
-2. Run `python manage.py migrate` to perform database migrations.
+Then:
+1. Run `uv sync --no-dev` to update the dependencies.
+2. Run `uv run ./manage.py migrate` to perform database migrations.
+
+If you installed an older version with `virtualenv` and `pip`, delete the old `.venv` directory first; `uv sync` creates a new one.
 
 You can now restart the server.
 
@@ -155,12 +152,6 @@ uv run pytest              # set ETEBASE_TEST_REDIS_URI=redis://localhost:6379 t
 uv run ruff check .
 uv run ruff format --check .
 uv run ty check
-```
-
-`requirements.txt` is generated from `uv.lock` for installing with pip; after changing dependencies, regenerate it with:
-
-```shell
-uv export --no-dev --no-hashes --no-emit-project -o requirements.txt
 ```
 
 # Testing
