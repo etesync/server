@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from django.conf import settings
 
 # Not at the top of the file because we first need to setup django
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -81,7 +81,7 @@ def create_application(prefix="", middlewares=[]):
 
         errors = TypeAdapter(t.Dict[str, t.Any])
         return MsgpackResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=422,  # Starlette renamed the constant (UNPROCESSABLE_ENTITY -> UNPROCESSABLE_CONTENT)
             content=errors.dump_python({"detail": exc.errors()}),
         )
 

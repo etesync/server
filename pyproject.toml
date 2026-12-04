@@ -4,7 +4,7 @@ version = "0.14.2"
 description = "An Etebase (EteSync 2.0) server"
 readme = "README.md"
 license = { text = "AGPL-3.0-only" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Framework :: Django",
@@ -21,7 +21,7 @@ dependencies = [
     "typing_extensions",
     "uvicorn[standard]",
     "aiofiles",
-    "redis>=4.2.0rc1",
+    "redis>=5.0.1",
 ]
 
 [project.urls]
@@ -32,7 +32,7 @@ dev = [
     "coverage",
     "django-stubs",
     "django-stubs-ext",
-    "httpx",
+    "httpx2>=2.14.0",
     "pytest",
     "pytest-django",
     "pywatchman",
