@@ -1,9 +1,8 @@
 import dataclasses
-import typing as t
 
 from django.db.models import QuerySet
 from django.utils import timezone
-from fastapi import Depends, Path
+from fastapi import Depends
 from fastapi.security import APIKeyHeader
 
 from etebase_server.django import models
@@ -74,14 +73,8 @@ def get_collection_queryset(user: UserType = Depends(get_authenticated_user)) ->
     return default_queryset.filter(members__user=user)
 
 
-# Some routers take collection_uid from their prefix, which FastAPI only treats as a path parameter if declared.
-CollectionUid = t.Annotated[str, Path()]
-
-
 @django_db_cleanup_decorator
-def get_collection(
-    collection_uid: CollectionUid, queryset: QuerySet = Depends(get_collection_queryset)
-) -> models.Collection:
+def get_collection(collection_uid: str, queryset: QuerySet = Depends(get_collection_queryset)) -> models.Collection:
     return get_object_or_404(queryset, uid=collection_uid)
 
 

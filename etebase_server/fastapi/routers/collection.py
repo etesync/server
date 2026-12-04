@@ -12,7 +12,7 @@ from etebase_server.django import models
 from etebase_server.myauth.models import UserType
 
 from ..db_hack import django_db_cleanup_decorator
-from ..dependencies import CollectionUid, get_collection, get_collection_queryset, get_item_queryset
+from ..dependencies import get_collection, get_collection_queryset, get_item_queryset
 from ..exceptions import HttpError, PermissionDenied, ValidationError, transform_validation_error
 from ..msgpack import MsgpackRequest, MsgpackResponse, MsgpackRoute
 from ..redis import redisw
@@ -581,7 +581,7 @@ def fetch_updates(
 
 @item_router.post("/item/transaction/", dependencies=[Depends(has_write_access), *PERMISSIONS_READWRITE])
 def item_transaction(
-    collection_uid: CollectionUid,
+    collection_uid: str,
     data: ItemBatchIn,
     background_tasks: BackgroundTasks,
     stoken: t.Optional[str] = None,
@@ -594,7 +594,7 @@ def item_transaction(
 
 @item_router.post("/item/batch/", dependencies=[Depends(has_write_access), *PERMISSIONS_READWRITE])
 def item_batch(
-    collection_uid: CollectionUid,
+    collection_uid: str,
     data: ItemBatchIn,
     background_tasks: BackgroundTasks,
     stoken: t.Optional[str] = None,
