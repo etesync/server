@@ -2,7 +2,7 @@ import typing as t
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from fastapi import HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class HttpErrorField(BaseModel):
@@ -10,8 +10,7 @@ class HttpErrorField(BaseModel):
     code: str
     detail: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class HttpErrorOut(BaseModel):
@@ -19,8 +18,7 @@ class HttpErrorOut(BaseModel):
     detail: str
     errors: t.Optional[t.List[HttpErrorField]]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CustomHttpException(HTTPException):
