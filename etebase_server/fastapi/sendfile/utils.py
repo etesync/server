@@ -24,10 +24,10 @@ def _get_sendfile():
 
 
 def _convert_file_to_url(path):
-    try:
-        url_root = PurePath(getattr(settings, "SENDFILE_URL", None))
-    except TypeError:
+    sendfile_url = getattr(settings, "SENDFILE_URL", None)
+    if sendfile_url is None:
         return path
+    url_root = PurePath(sendfile_url)
 
     path_root = PurePath(settings.SENDFILE_ROOT)
     path_obj = PurePath(path)
@@ -39,10 +39,10 @@ def _convert_file_to_url(path):
 
 
 def _sanitize_path(filepath):
-    try:
-        path_root = Path(getattr(settings, "SENDFILE_ROOT", None))
-    except TypeError:
+    sendfile_root = getattr(settings, "SENDFILE_ROOT", None)
+    if sendfile_root is None:
         raise ImproperlyConfigured("You must specify a value for SENDFILE_ROOT")
+    path_root = Path(sendfile_root)
 
     filepath_obj = Path(filepath)
 

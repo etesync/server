@@ -17,7 +17,7 @@ class RedisWrapper:
 
     async def close(self):
         if hasattr(self, "redis"):
-            await self.redis.close()
+            await self.redis.aclose()
 
     @property
     def is_active(self):

@@ -1,9 +1,10 @@
 import typing as t
+from contextlib import asynccontextmanager
 
 from django.conf import settings
 
 # Not at the top of the file because we first need to setup django
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -18,10 +19,20 @@ from .routers.member import member_router
 from .routers.websocket import websocket_router
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from .redis import redisw
+
+    await redisw.setup()
+    yield
+    await redisw.close()
+
+
 def create_application(prefix="", middlewares=[]):
     app = FastAPI(
         title="Etebase",
         description="The Etebase server API documentation",
+        lifespan=lifespan,
         openapi_external_docs={
             "url": "https://docs.etebase.com",
             "description": "Docs about the API specifications and clients.",
@@ -60,18 +71,6 @@ def create_application(prefix="", middlewares=[]):
     for middleware in middlewares:
         app.add_middleware(middleware)
 
-    @app.on_event("startup")
-    async def on_startup() -> None:
-        from .redis import redisw
-
-        await redisw.setup()
-
-    @app.on_event("shutdown")
-    async def on_shutdown():
-        from .redis import redisw
-
-        await redisw.close()
-
     @app.exception_handler(CustomHttpException)
     async def custom_exception_handler(request: Request, exc: CustomHttpException):
         return MsgpackResponse(status_code=exc.status_code, content=exc.as_dict)
@@ -82,7 +81,7 @@ def create_application(prefix="", middlewares=[]):
 
         errors = TypeAdapter(t.Dict[str, t.Any])
         return MsgpackResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=422,  # Starlette renamed the constant (UNPROCESSABLE_ENTITY -> UNPROCESSABLE_CONTENT)
             content=errors.dump_python({"detail": exc.errors()}),
         )
 

@@ -1,18 +1,19 @@
-FROM python:3.11.0-alpine
+FROM python:3.13-alpine
+COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /bin/uv
 
 ARG ETESYNC_VERSION
 
-ENV PIP_DISABLE_PIP_VERSION_CHECK=1
-ENV PIP_NO_CACHE_DIR=1
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_NO_CACHE=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/venv \
+    PATH="/venv/bin:$PATH"
 
-# install packages and pip requirements first, in a single step,
-COPY /requirements.txt /requirements.txt
-RUN set -ex ;\
-    apk add libpq postgresql-dev --virtual .build-deps coreutils gcc libc-dev libffi-dev make ;\
-    pip install -U pip ;\
-    pip install --no-cache-dir --progress-bar off -r /requirements.txt ;\
-    apk del .build-deps make gcc coreutils ;\
-    rm -rf /root/.cache
+# Install the locked dependencies first, so this layer is cached across code changes.
+WORKDIR /app
+COPY pyproject.toml uv.lock /app/
+RUN uv sync --locked --no-dev --no-install-project
 
 COPY . /app
 

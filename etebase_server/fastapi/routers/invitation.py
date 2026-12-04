@@ -3,13 +3,14 @@ import typing as t
 from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 from fastapi import APIRouter, Depends, Request, status
+from pydantic import ConfigDict
 
 from etebase_server.django import models
 from etebase_server.django.utils import CallbackContext, get_user_queryset
 from etebase_server.myauth.models import UserType, get_typed_user_model
 
 from ..db_hack import django_db_cleanup_decorator
-from ..exceptions import HttpError, PermissionDenied
+from ..exceptions import HttpError, PermissionDenied, ValidationError
 from ..msgpack import MsgpackResponse, MsgpackRoute
 from ..utils import (
     PERMISSIONS_READ,
@@ -33,8 +34,7 @@ default_queryset: InvitationQuerySet = models.CollectionInvitation.objects.all()
 class UserInfoOut(BaseModel):
     pubkey: bytes
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @classmethod
     def from_orm(cls: t.Type["UserInfoOut"], obj: models.UserInfo) -> "UserInfoOut":
@@ -66,8 +66,7 @@ class CollectionInvitationOut(CollectionInvitationCommon):
     fromUsername: str
     fromPubkey: bytes
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @classmethod
     def from_orm(cls: t.Type["CollectionInvitationOut"], obj: models.CollectionInvitation) -> "CollectionInvitationOut":
@@ -170,16 +169,25 @@ def incoming_accept(
 
     with transaction.atomic():
         user = invitation.user
-        collection_type_obj, _ = models.CollectionType.objects.get_or_create(uid=data.collectionType, owner=user)
+        try:
+            collection_type_obj, _ = models.CollectionType.objects.get_or_create(uid=data.collectionType, owner=user)
+        except IntegrityError:
+            # Collection type uids are unique across users.
+            raise ValidationError("bad_collection_type", "collectionType is already in use")
 
-        models.CollectionMember.objects.create(
-            collection=invitation.collection,
-            stoken=models.Stoken.objects.create(),
-            user=user,
-            accessLevel=invitation.accessLevel,
-            encryptionKey=data.encryptionKey,
-            collectionType=collection_type_obj,
-        )
+        try:
+            models.CollectionMember.objects.create(
+                collection=invitation.collection,
+                stoken=models.Stoken.objects.create(),
+                user=user,
+                accessLevel=invitation.accessLevel,
+                encryptionKey=data.encryptionKey,
+                collectionType=collection_type_obj,
+            )
+        except IntegrityError:
+            raise HttpError(
+                "member_exists", "User is already a member of this collection", status_code=status.HTTP_409_CONFLICT
+            )
 
         models.CollectionMemberRemoved.objects.filter(user=invitation.user, collection=invitation.collection).delete()
 
@@ -207,7 +215,7 @@ def outgoing_create(
     with transaction.atomic():
         try:
             models.CollectionInvitation.objects.create(
-                **data.dict(exclude={"collection", "username"}), user=to_user, fromMember=member
+                **data.model_dump(exclude={"collection", "username"}), user=to_user, fromMember=member
             )
         except IntegrityError:
             raise HttpError("invitation_exists", "Invitation already exists")

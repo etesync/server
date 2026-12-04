@@ -50,7 +50,7 @@ async def get_ticket(
 
     uid = nacl.encoding.URLSafeBase64Encoder.encode(nacl.utils.random(32))
     ticket_model = TicketInner(user=user.id, req=ticket_request)
-    ticket_raw = msgpack_encode(ticket_model.dict())
+    ticket_raw = msgpack_encode(ticket_model.model_dump())
     await redisw.redis.set(uid, ticket_raw, ex=TICKET_VALIDITY_SECONDS * 1000)
     return TicketOut(ticket=uid)
 
@@ -61,6 +61,8 @@ async def load_websocket_ticket(websocket: WebSocket, ticket: str) -> t.Optional
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return None
     await redisw.redis.delete(ticket)
+    # The Redis client is created without decode_responses, so values are bytes.
+    assert isinstance(content, bytes)
     return TicketInner(**msgpack_decode(content))
 
 
@@ -98,7 +100,7 @@ async def send_item_updates(
         response = await sync_to_async(item_list_common)(queryset, user, stoken, limit=50, prefetch="auto")
         done = response.done
         if len(response.data) > 0:
-            await websocket.send_bytes(msgpack_encode(response.dict()))
+            await websocket.send_bytes(msgpack_encode(response.model_dump()))
 
 
 async def redis_connector(websocket: WebSocket, ticket_model: TicketInner, user: UserType, stoken: t.Optional[str]):
@@ -119,8 +121,8 @@ async def redis_connector(websocket: WebSocket, ticket_model: TicketInner, user:
 
         async def handle_message():
             msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=20)
-            if msg and msg['type'] == 'message':
-                message = msg['data']
+            if msg and msg["type"] == "message":
+                message = msg["data"]
                 await ws.send_bytes(message)
 
         try:

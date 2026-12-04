@@ -6,6 +6,7 @@ from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.db.models import Q, QuerySet
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
+from pydantic import ConfigDict
 
 from etebase_server.django import models
 from etebase_server.myauth.models import UserType
@@ -51,8 +52,7 @@ class CollectionItemRevisionInOut(BaseModel):
     deleted: bool
     chunks: t.List[ChunkType]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @classmethod
     def from_orm_context(
@@ -77,8 +77,7 @@ class CollectionItemCommon(BaseModel):
 
 
 class CollectionItemOut(CollectionItemCommon):
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @classmethod
     def from_orm_context(
@@ -197,7 +196,13 @@ async def report_items_changed(col_uid: str, stoken: str, items: t.List[Collecti
         return
 
     redis = redisw.redis
-    content = msgpack_encode(CollectionItemListResponse(data=items, stoken=stoken, done=True).dict())
+    content = msgpack_encode(
+        CollectionItemListResponse(
+            data=[CollectionItemOut.model_validate(item, from_attributes=True) for item in items],
+            stoken=stoken,
+            done=True,
+        ).model_dump()
+    )
     await redis.publish(f"col.{col_uid}", content)
 
 
@@ -211,7 +216,7 @@ def collection_list_common(
     result, new_stoken_obj, done = filter_by_stoken_and_limit(
         stoken, limit, queryset.filter(items__revisions__current=True), models.Collection.stoken_annotation
     )
-    new_stoken = new_stoken_obj and new_stoken_obj.uid
+    new_stoken = new_stoken_obj.uid if new_stoken_obj is not None else None
     context = Context(user, prefetch)
     data: t.List[CollectionOut] = [CollectionOut.from_orm_context(item, context) for item in result]
 
@@ -292,7 +297,7 @@ def collection_list(
 def process_revisions_for_item(item: models.CollectionItem, revision_data: CollectionItemRevisionInOut):
     chunks_objs = []
 
-    revision = models.CollectionItemRevision(**revision_data.dict(exclude={"chunks"}), item=item)
+    revision = models.CollectionItemRevision(**revision_data.model_dump(exclude={"chunks"}), item=item)
     revision.validate_unique()  # Verify there aren't any validation issues
 
     for chunk in revision_data.chunks:
@@ -306,7 +311,7 @@ def process_revisions_for_item(item: models.CollectionItem, revision_data: Colle
                 chunk_obj.chunkFile.save("IGNORED", ContentFile(content))
                 chunk_obj.save()
             else:
-                raise ValidationError("chunk_no_content", "Tried to create a new chunk without content")
+                raise ValidationError("chunk_no_content", "Tried to create a new chunk without content", field=item.uid)
 
         chunks_objs.append(chunk_obj)
 
@@ -381,7 +386,7 @@ def item_create(item_model: CollectionItemIn, collection: models.Collection, val
 
     with transaction.atomic():
         instance, created = Model.objects.get_or_create(
-            uid=uid, collection=collection, defaults=item_model.dict(exclude={"uid", "etag", "content"})
+            uid=uid, collection=collection, defaults=item_model.model_dump(exclude={"uid", "etag", "content"})
         )
         cur_etag = instance.etag if not created else None
 
@@ -434,7 +439,7 @@ def item_list_common(
     result, new_stoken_obj, done = filter_by_stoken_and_limit(
         stoken, limit, queryset.filter(revisions__current=True), models.CollectionItem.stoken_annotation
     )
-    new_stoken = new_stoken_obj and new_stoken_obj.uid
+    new_stoken = new_stoken_obj.uid if new_stoken_obj is not None else None
     context = Context(user, prefetch)
     data: t.List[CollectionItemOut] = [CollectionItemOut.from_orm_context(item, context) for item in result]
     return CollectionItemListResponse(data=data, stoken=new_stoken, done=done)
@@ -560,8 +565,8 @@ def fetch_updates(
     queryset = queryset.filter(uid__in=uids).exclude(revisions__in=revs)
 
     new_stoken_obj = get_queryset_stoken(queryset)
-    new_stoken = new_stoken_obj and new_stoken_obj.uid
-    stoken_rev_uid = stoken_rev and getattr(stoken_rev, "uid", None)
+    new_stoken = new_stoken_obj.uid if new_stoken_obj is not None else None
+    stoken_rev_uid = stoken_rev.uid if stoken_rev is not None else None
     new_stoken = new_stoken or stoken_rev_uid
 
     context = Context(user, prefetch)

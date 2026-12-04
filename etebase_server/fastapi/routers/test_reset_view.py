@@ -3,6 +3,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from fastapi import APIRouter, Request, status
 
+from etebase_server.django.models import UserInfo
 from etebase_server.django.utils import CallbackContext, get_user_queryset
 from etebase_server.myauth.models import get_typed_user_model
 
@@ -27,8 +28,7 @@ def reset(data: SignupIn, request: Request):
         if not getattr(user, User.USERNAME_FIELD).startswith("test_user"):
             raise HttpError(code="generic", detail="Endpoint not allowed for user.")
 
-        if hasattr(user, "userinfo"):
-            user.userinfo.delete()
+        UserInfo.objects.filter(owner=user).delete()
 
         signup_save(data, request)
         # Delete all of the journal data for this user for a clear test env

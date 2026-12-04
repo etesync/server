@@ -25,6 +25,9 @@ from django.utils.functional import cached_property
 
 from . import app_settings
 
+if t.TYPE_CHECKING:
+    from django.db.models.fields.related_descriptors import RelatedManager
+
 UidValidator = RegexValidator(regex=r"^[a-zA-Z0-9\-_]{20,}$", message="Not a valid UID")
 
 
@@ -37,7 +40,7 @@ class CollectionType(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     uid = models.BinaryField(editable=True, blank=False, null=False, db_index=True, unique=True, max_length=1024)
 
-    objects: models.manager.BaseManager["CollectionType"]
+    objects: t.ClassVar[models.Manager["CollectionType"]]
 
 
 class Collection(models.Model):
@@ -48,7 +51,14 @@ class Collection(models.Model):
 
     stoken_annotation = stoken_annotation_builder(["items__revisions__stoken", "members__stoken"])
 
-    objects: models.manager.BaseManager["Collection"]
+    objects: t.ClassVar[models.Manager["Collection"]]
+
+    # Reverse relations, declared for the type checker.
+    if t.TYPE_CHECKING:
+        items: "RelatedManager[CollectionItem]"
+        chunks: "RelatedManager[CollectionItemChunk]"
+        members: "RelatedManager[CollectionMember]"
+        removed_members: "RelatedManager[CollectionMemberRemoved]"
 
     def __str__(self):
         return self.uid
@@ -68,8 +78,10 @@ class Collection(models.Model):
             self.__class__.objects.filter(main_item=self.main_item, items__revisions__current=True)
             .annotate(max_stoken=self.stoken_annotation)
             .values("max_stoken")
-            .first()["max_stoken"]
+            .first()
         )
+        assert stoken_id is not None
+        stoken_id = stoken_id["max_stoken"]
 
         if stoken_id == 0:
             raise Exception("stoken is None. Should never happen")
@@ -85,7 +97,11 @@ class CollectionItem(models.Model):
 
     stoken_annotation = stoken_annotation_builder(["revisions__stoken"])
 
-    objects: models.manager.BaseManager["CollectionItem"]
+    objects: t.ClassVar[models.Manager["CollectionItem"]]
+
+    # Reverse relations, declared for the type checker.
+    if t.TYPE_CHECKING:
+        revisions: "RelatedManager[CollectionItemRevision]"
 
     class Meta:
         unique_together = ("uid", "collection")
@@ -119,7 +135,11 @@ class CollectionItemChunk(models.Model):
     collection = models.ForeignKey(Collection, related_name="chunks", on_delete=models.CASCADE)
     chunkFile = models.FileField(upload_to=chunk_directory_path, max_length=150, unique=True)
 
-    objects: models.manager.BaseManager["CollectionItemChunk"]
+    objects: t.ClassVar[models.Manager["CollectionItemChunk"]]
+
+    # Reverse relations, declared for the type checker.
+    if t.TYPE_CHECKING:
+        revisions_relation: "RelatedManager[RevisionChunkRelation]"
 
     def __str__(self):
         return self.uid
@@ -144,7 +164,7 @@ class Stoken(models.Model):
         validators=[UidValidator],
     )
 
-    objects: models.manager.BaseManager["Stoken"]
+    objects: t.ClassVar[models.Manager["Stoken"]]
 
 
 class CollectionItemRevision(models.Model):
@@ -157,7 +177,11 @@ class CollectionItemRevision(models.Model):
     current = models.BooleanField(db_index=True, default=True, null=True)
     deleted = models.BooleanField(default=False)
 
-    objects: models.manager.BaseManager["CollectionItemRevision"]
+    objects: t.ClassVar[models.Manager["CollectionItemRevision"]]
+
+    # Reverse relations, declared for the type checker.
+    if t.TYPE_CHECKING:
+        chunks_relation: "RelatedManager[RevisionChunkRelation]"
 
     class Meta:
         unique_together = ("item", "current")
@@ -170,7 +194,7 @@ class RevisionChunkRelation(models.Model):
     chunk = models.ForeignKey(CollectionItemChunk, related_name="revisions_relation", on_delete=models.CASCADE)
     revision = models.ForeignKey(CollectionItemRevision, related_name="chunks_relation", on_delete=models.CASCADE)
 
-    objects: models.manager.BaseManager["RevisionChunkRelation"]
+    objects: t.ClassVar[models.Manager["RevisionChunkRelation"]]
 
     class Meta:
         ordering = ("id",)
@@ -195,7 +219,7 @@ class CollectionMember(models.Model):
 
     stoken_annotation = stoken_annotation_builder(["stoken"])
 
-    objects: models.manager.BaseManager["CollectionMember"]
+    objects: t.ClassVar[models.Manager["CollectionMember"]]
 
     class Meta:
         unique_together = ("user", "collection")
@@ -221,7 +245,7 @@ class CollectionMemberRemoved(models.Model):
     collection = models.ForeignKey(Collection, related_name="removed_members", on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
 
-    objects: models.manager.BaseManager["CollectionMemberRemoved"]
+    objects: t.ClassVar[models.Manager["CollectionMemberRemoved"]]
 
     class Meta:
         unique_together = ("user", "collection")
@@ -244,7 +268,7 @@ class CollectionInvitation(models.Model):
         default=AccessLevels.READ_ONLY,
     )
 
-    objects: models.manager.BaseManager["CollectionInvitation"]
+    objects: t.ClassVar[models.Manager["CollectionInvitation"]]
 
     class Meta:
         unique_together = ("user", "fromMember")
@@ -265,7 +289,7 @@ class UserInfo(models.Model):
     encryptedContent = models.BinaryField(editable=True, blank=False, null=False)
     salt = models.BinaryField(editable=True, blank=False, null=False)
 
-    objects: models.manager.BaseManager["UserInfo"]
+    objects: t.ClassVar[models.Manager["UserInfo"]]
 
     def __str__(self):
         return "UserInfo<{}>".format(self.owner)

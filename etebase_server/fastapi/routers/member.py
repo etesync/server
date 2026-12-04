@@ -3,6 +3,7 @@ import typing as t
 from django.db import transaction
 from django.db.models import QuerySet
 from fastapi import APIRouter, Depends, status
+from pydantic import ConfigDict
 
 from etebase_server.django import models
 from etebase_server.myauth.models import UserType, get_typed_user_model
@@ -38,8 +39,7 @@ class CollectionMemberOut(BaseModel):
     username: str
     accessLevel: models.AccessLevels
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
     @classmethod
     def from_orm(cls: t.Type["CollectionMemberOut"], obj: models.CollectionMember) -> "CollectionMemberOut":
@@ -64,7 +64,7 @@ def member_list(
     result, new_stoken_obj, done = filter_by_stoken_and_limit(
         iterator, limit, queryset, models.CollectionMember.stoken_annotation
     )
-    new_stoken = new_stoken_obj and new_stoken_obj.uid
+    new_stoken = new_stoken_obj.uid if new_stoken_obj is not None else None
 
     return MsgpackResponse(
         MemberListResponse(

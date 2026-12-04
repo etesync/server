@@ -3,6 +3,7 @@ from datetime import datetime
 
 import nacl
 import nacl.encoding
+import nacl.exceptions
 import nacl.hash
 import nacl.secret
 import nacl.signing
@@ -12,6 +13,7 @@ from django.core import exceptions as django_exceptions
 from django.db import transaction
 from django.utils.functional import cached_property
 from fastapi import APIRouter, Depends, Request, status
+from pydantic import ConfigDict
 from typing_extensions import Literal
 
 from etebase_server.django import app_settings, models
@@ -75,8 +77,7 @@ class LoginOut(BaseModel):
 
 
 class Authentication(BaseModel):
-    class Config:
-        ignored_types = (cached_property,)
+    model_config = ConfigDict(ignored_types=(cached_property,))
 
     response: bytes
     signature: bytes
@@ -154,7 +155,11 @@ def validate_login_request(
 ):
     enc_key = get_encryption_key(bytes(user.userinfo.salt))
     box = nacl.secret.SecretBox(enc_key)
-    challenge_data = msgpack_decode(box.decrypt(validated_data.challenge))
+    try:
+        challenge_data = msgpack_decode(box.decrypt(validated_data.challenge))
+    except nacl.exceptions.CryptoError:
+        # Encrypted for another user (the key is derived from the user's salt), or tampered with.
+        raise HttpError("invalid_challenge", "Login challenge is invalid")
     now = int(datetime.now().timestamp())
     if validated_data.action != expected_action:
         raise HttpError("wrong_action", f'Expected "{expected_action}" but got something else')
@@ -194,7 +199,7 @@ def login_challenge(user: UserType = Depends(get_login_user)):
 @authentication_router.post("/login/", response_model=LoginOut)
 def login(data: Login, request: Request):
     user = get_login_user(request, LoginChallengeIn(username=data.response_data.username))
-    host = request.headers.get("Host")
+    host = request.headers.get("Host", "")
     validate_login_request(data.response_data, data, user, "login", host)
     ret = LoginOut.from_orm(user)
     user_logged_in.send(sender=user.__class__, request=None, user=user)
@@ -209,7 +214,7 @@ def logout(auth_data: AuthData = Depends(get_auth_data)):
 
 @authentication_router.post("/change_password/", status_code=status.HTTP_204_NO_CONTENT, responses=permission_responses)
 def change_password(data: ChangePassword, request: Request, user: UserType = Depends(get_authenticated_user)):
-    host = request.headers.get("Host")
+    host = request.headers.get("Host", "")
     validate_login_request(data.response_data, data, user, "changePassword", host)
     save_changed_password(data, user)
 
@@ -237,7 +242,7 @@ def signup_save(data: SignupIn, request: Request) -> UserType:
             try:
                 instance = create_user(
                     CallbackContext(request.path_params),
-                    **user_data.dict(),
+                    **user_data.model_dump(),
                     password=None,
                     first_name=user_data.username,
                 )
@@ -252,7 +257,7 @@ def signup_save(data: SignupIn, request: Request) -> UserType:
         if hasattr(instance, "userinfo"):
             raise HttpError("user_exists", "User already exists", status_code=status.HTTP_409_CONFLICT)
 
-        models.UserInfo.objects.create(**data.dict(exclude={"user"}), owner=instance)
+        models.UserInfo.objects.create(**data.model_dump(exclude={"user"}), owner=instance)
     return instance
 
 
