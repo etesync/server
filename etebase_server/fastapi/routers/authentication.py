@@ -3,6 +3,7 @@ from datetime import datetime
 
 import nacl
 import nacl.encoding
+import nacl.exceptions
 import nacl.hash
 import nacl.secret
 import nacl.signing
@@ -194,7 +195,7 @@ def login_challenge(user: UserType = Depends(get_login_user)):
 @authentication_router.post("/login/", response_model=LoginOut)
 def login(data: Login, request: Request):
     user = get_login_user(request, LoginChallengeIn(username=data.response_data.username))
-    host = request.headers.get("Host")
+    host = request.headers.get("Host", "")
     validate_login_request(data.response_data, data, user, "login", host)
     ret = LoginOut.from_orm(user)
     user_logged_in.send(sender=user.__class__, request=None, user=user)
@@ -209,7 +210,7 @@ def logout(auth_data: AuthData = Depends(get_auth_data)):
 
 @authentication_router.post("/change_password/", status_code=status.HTTP_204_NO_CONTENT, responses=permission_responses)
 def change_password(data: ChangePassword, request: Request, user: UserType = Depends(get_authenticated_user)):
-    host = request.headers.get("Host")
+    host = request.headers.get("Host", "")
     validate_login_request(data.response_data, data, user, "changePassword", host)
     save_changed_password(data, user)
 
@@ -237,7 +238,7 @@ def signup_save(data: SignupIn, request: Request) -> UserType:
             try:
                 instance = create_user(
                     CallbackContext(request.path_params),
-                    **user_data.dict(),
+                    **user_data.model_dump(),
                     password=None,
                     first_name=user_data.username,
                 )
@@ -252,7 +253,7 @@ def signup_save(data: SignupIn, request: Request) -> UserType:
         if hasattr(instance, "userinfo"):
             raise HttpError("user_exists", "User already exists", status_code=status.HTTP_409_CONFLICT)
 
-        models.UserInfo.objects.create(**data.dict(exclude={"user"}), owner=instance)
+        models.UserInfo.objects.create(**data.model_dump(exclude={"user"}), owner=instance)
     return instance
 
 

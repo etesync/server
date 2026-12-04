@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 
 import ldap
 from django.conf import settings
@@ -89,7 +90,7 @@ class LDAPConnection:
             return False
 
         if len(result) == 1:
-            self.__user_cache[username] = timezone.now() + timezone.timedelta(hours=self.__LDAP_CACHE_TTL)
+            self.__user_cache[username] = timezone.now() + timedelta(hours=self.__LDAP_CACHE_TTL)
             return True
         return False
 

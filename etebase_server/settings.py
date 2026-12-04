@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/3.0/ref/settings/
 
 import configparser
 import os
+import typing as t
 
 from .utils import get_secret_from_file
 
@@ -21,7 +22,7 @@ BASE_DIR = os.path.dirname(SOURCE_DIR)
 
 AUTH_USER_MODEL = "myauth.User"
 
-DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
+DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/3.0/howto/deployment/checklist/
@@ -39,7 +40,7 @@ ALLOWED_HOSTS = []
 # Database
 # https://docs.djangoproject.com/en/2.0/ref/settings/#databases
 
-DATABASES = {
+DATABASES: t.Dict[str, t.Dict[str, t.Any]] = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": os.environ.get("ETEBASE_DB_PATH", os.path.join(BASE_DIR, "db.sqlite3")),
@@ -172,9 +173,10 @@ if any(os.path.isfile(x) for x in config_locations):
         else:
             http_port = ""
         ALLOWED_HOSTS = [y for x, y in config.items("allowed_hosts")]
-        CSRF_TRUSTED_ORIGINS = ["https://" + y + https_port for x, y in config.items("allowed_hosts")] + \
-                               ["http://" + y + http_port for x, y in config.items("allowed_hosts")]
-    
+        CSRF_TRUSTED_ORIGINS = ["https://" + y + https_port for x, y in config.items("allowed_hosts")] + [
+            "http://" + y + http_port for x, y in config.items("allowed_hosts")
+        ]
+
     if "database" in config:
         DATABASES = {"default": {x.upper(): y for x, y in config.items("database")}}
 

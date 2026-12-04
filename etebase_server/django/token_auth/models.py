@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import models
 from django.utils import timezone
 from django.utils.crypto import get_random_string
@@ -12,7 +14,7 @@ def generate_key():
 
 
 def get_default_expiry():
-    return timezone.now() + timezone.timedelta(days=30)
+    return timezone.now() + timedelta(days=30)
 
 
 class AuthToken(models.Model):

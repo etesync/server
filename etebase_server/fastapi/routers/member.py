@@ -64,7 +64,7 @@ def member_list(
     result, new_stoken_obj, done = filter_by_stoken_and_limit(
         iterator, limit, queryset, models.CollectionMember.stoken_annotation
     )
-    new_stoken = new_stoken_obj and new_stoken_obj.uid
+    new_stoken = new_stoken_obj.uid if new_stoken_obj is not None else None
 
     return MsgpackResponse(
         MemberListResponse(

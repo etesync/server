@@ -1,9 +1,55 @@
-[tool.black]
-line-length = 120
+[project]
+name = "etebase_server"
+version = "0.14.2"
+description = "An Etebase (EteSync 2.0) server"
+readme = "README.md"
+license = { text = "AGPL-3.0-only" }
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Framework :: Django",
+    "Framework :: FastAPI",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: GNU Affero General Public License v3",
+]
+dependencies = [
+    "django>=4.0,<5.0",
+    "msgpack",
+    "pynacl",
+    "fastapi>=0.104",
+    "pydantic>=2.0.0",
+    "typing_extensions",
+    "uvicorn[standard]",
+    "aiofiles",
+    "redis>=4.2.0rc1",
+]
+
+[project.urls]
+Homepage = "https://www.etebase.com/"
+
+[dependency-groups]
+dev = [
+    "coverage",
+    "django-stubs",
+    "django-stubs-ext",
+    "httpx",
+    "pytest",
+    "pytest-django",
+    "pywatchman",
+    "ruff",
+    "ty",
+    "types-pyyaml",
+]
 
 [build-system]
-requires = ["setuptools>=42"]
+requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["etebase_server", "etebase_server.*"]
+
+[tool.setuptools.package-data]
+etebase_server = ["templates/*"]
 
 [tool.ruff]
 line-length = 120
@@ -26,6 +72,10 @@ ignore = ["E203", "E501", "E711", "E712", "N803", "N815", "N818", "T201"]
 
 [tool.ruff.lint.isort]
 combine-as-imports = true
+
+[tool.ty.analysis]
+# Optional dependency, only needed for the LDAP integration.
+allowed-unresolved-imports = ["ldap"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"

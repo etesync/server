@@ -1,4 +1,5 @@
 import typing as t
+from contextlib import asynccontextmanager
 
 from django.conf import settings
 
@@ -18,10 +19,20 @@ from .routers.member import member_router
 from .routers.websocket import websocket_router
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from .redis import redisw
+
+    await redisw.setup()
+    yield
+    await redisw.close()
+
+
 def create_application(prefix="", middlewares=[]):
     app = FastAPI(
         title="Etebase",
         description="The Etebase server API documentation",
+        lifespan=lifespan,
         openapi_external_docs={
             "url": "https://docs.etebase.com",
             "description": "Docs about the API specifications and clients.",
@@ -59,18 +70,6 @@ def create_application(prefix="", middlewares=[]):
 
     for middleware in middlewares:
         app.add_middleware(middleware)
-
-    @app.on_event("startup")
-    async def on_startup() -> None:
-        from .redis import redisw
-
-        await redisw.setup()
-
-    @app.on_event("shutdown")
-    async def on_shutdown():
-        from .redis import redisw
-
-        await redisw.close()
 
     @app.exception_handler(CustomHttpException)
     async def custom_exception_handler(request: Request, exc: CustomHttpException):

@@ -86,7 +86,9 @@ class HttpError(CustomHttpException):
 
     @property
     def as_dict(self) -> dict:
-        return HttpErrorOut(code=self.code, errors=self.errors, detail=self.detail).dict()
+        # The errors are converted to HttpErrorField through their attributes.
+        out = {"code": self.code, "errors": self.errors, "detail": self.detail}
+        return HttpErrorOut.model_validate(out, from_attributes=True).model_dump()
 
 
 class ValidationError(HttpError):

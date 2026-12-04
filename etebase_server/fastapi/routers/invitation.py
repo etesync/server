@@ -207,7 +207,7 @@ def outgoing_create(
     with transaction.atomic():
         try:
             models.CollectionInvitation.objects.create(
-                **data.dict(exclude={"collection", "username"}), user=to_user, fromMember=member
+                **data.model_dump(exclude={"collection", "username"}), user=to_user, fromMember=member
             )
         except IntegrityError:
             raise HttpError("invitation_exists", "Invitation already exists")

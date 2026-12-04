@@ -11,7 +11,7 @@ An [Etebase](https://www.etebase.com) (EteSync 2.0) server so you can run your o
 
 ## Requirements
 
-Etebase requires Python 3.7 or newer and has a few Python dependencies (listed in `requirements.in/base.txt`).
+Etebase requires Python 3.10 or newer and has a few Python dependencies (listed in `pyproject.toml`, and pinned in `uv.lock` and `requirements.txt`).
 
 ## From source
 
@@ -144,6 +144,24 @@ Here are the update steps:
 3. Run the 0.5.0 account and create the appropriate users as described in the installation/upgrade steps above.
 4. Run the migration tool to migrate all of your data.
 5. Add your new EteSync 2.0 accounts to all of your devices.
+
+# Development
+
+The project is managed with [uv](https://docs.astral.sh/uv/). To set up a development environment and run the checks:
+
+```shell
+uv sync
+uv run pytest              # set ETEBASE_TEST_REDIS_URI=redis://localhost:6379 to also run the websocket tests
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check
+```
+
+`requirements.txt` is generated from `uv.lock` for installing with pip; after changing dependencies, regenerate it with:
+
+```shell
+uv export --no-dev --no-hashes --no-emit-project -o requirements.txt
+```
 
 # Testing
 
