@@ -1,4 +1,6 @@
-from .conftest import pack, signup_payload, unpack
+import pytest
+
+from .conftest import API, MSGPACK, pack, signup_payload, unpack
 
 
 def test_is_etebase(api):
@@ -111,6 +113,14 @@ def test_missing_token(api):
     resp = api.get("/collection/", token=None)
     # This was 403 before FastAPI 0.12x (APIKeyHeader changed to 401).
     assert resp.status_code == 401
+
+
+@pytest.mark.parametrize("header", ["Token", "Token {token} extra"], ids=["no credentials", "extra parts"])
+def test_malformed_token_header(api, alice, header):
+    headers = {"Accept": MSGPACK, "Authorization": header.format(token=alice.token)}
+    resp = api.client.get(API + "/collection/", headers=headers)
+    assert resp.status_code == 401
+    assert unpack(resp.content)["code"] == "authentication_failed"
 
 
 def test_change_password(api, alice):
