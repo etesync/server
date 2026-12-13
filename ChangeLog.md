@@ -1,5 +1,20 @@
 # Changelog
 
+## Version 0.15.0
+- Upgrade Django to 5.2 LTS (4.2 is out of security support). No database migrations: existing databases work as is.
+- Upgrade FastAPI to 0.165 and Starlette to 1.10, and update all other dependencies, fixing known vulnerabilities in msgpack, pynacl, anyio and python-dotenv.
+- Fix several server errors (500s) on invalid requests: logging in with another user's challenge, accepting an invitation with another user's collection type or when already a member, a batch with a new chunk that has no content, and a missing Host header on login.
+- Fix redis integration.
+- Allow running on non-standard ports (CSRF trusted origins).
+- Fix a server error when passing null collection types.
+- Move packaging to `pyproject.toml` and uv; `setup.py` and `requirements*.txt` are removed.
+- Add an end-to-end API test suite and CI.
+
+### Upgrade notes
+- Requires Python 3.11+, and PostgreSQL 14+ / MySQL 8.0.11+ / MariaDB 10.5+ / SQLite 3.31+.
+- Install and update with uv: `uv sync --no-dev`, then `uv run ./manage.py migrate` (see README).
+- Requests without an Authorization header now get 401 instead of 403.
+
 ## Version 0.14.2
 - Fix issue with some requests failing in some scenarios with the JS client.
   - The JS client was omitting optional fields which were accidentally made to be required. It happened because pydantic v2 changed the behavior in a few ways (for the better fwiw) and we missed a few places when upgrading.
