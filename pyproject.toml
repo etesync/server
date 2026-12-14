@@ -74,8 +74,9 @@ ignore = ["E203", "E501", "E711", "E712", "N803", "N815", "N818", "T201"]
 combine-as-imports = true
 
 [tool.ty.analysis]
-# Optional dependency, only needed for the LDAP integration.
-allowed-unresolved-imports = ["ldap"]
+# ldap: optional dependency, only needed for the LDAP integration.
+# etebase_server_settings: optional user-provided settings override module.
+allowed-unresolved-imports = ["ldap", "etebase_server_settings"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"
