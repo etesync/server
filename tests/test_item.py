@@ -188,3 +188,64 @@ def test_subscription_ticket_requires_redis(items_api, col_uid, settings):
     resp = items_api.post(f"/collection/{col_uid}/item/subscription-ticket/")
     assert resp.status_code == 501
     assert resp.data["code"] == "not_implemented"
+
+
+def test_dep_on_never_saved_item_without_etag(items_api, col_uid):
+    # Clients omit the etag of a dep they have never seen saved. If it has been saved since, that's a conflict.
+    dep = item_payload()
+    batch(items_api, col_uid, [dep])
+
+    resp = batch(items_api, col_uid, [item_payload()], deps=[{"uid": dep["uid"]}])
+    assert resp.status_code == 409, resp.data
+    assert resp.data["code"] == "dep_failed"
+    assert resp.data["errors"][0]["code"] == "wrong_etag"
+    assert resp.data["errors"][0]["field"] == dep["uid"]
+
+
+def test_dep_on_nonexistent_item(items_api, col_uid):
+    missing = uid()
+
+    # No etag (or a null one) on a missing item is what the client expects: it passes.
+    for dep in [{"uid": missing}, {"uid": missing, "etag": None}]:
+        resp = batch(items_api, col_uid, [item_payload()], deps=[dep])
+        assert resp.status_code == 200, resp.data
+
+    resp = batch(items_api, col_uid, [item_payload()], deps=[{"uid": missing, "etag": uid()}])
+    assert resp.status_code == 409, resp.data
+    assert resp.data["code"] == "dep_failed"
+    assert resp.data["errors"][0]["code"] == "wrong_etag"
+    assert resp.data["errors"][0]["field"] == missing
+
+
+def test_dep_with_correct_etag(items_api, col_uid):
+    dep = item_payload()
+    batch(items_api, col_uid, [dep])
+
+    item = item_payload()
+    resp = batch(items_api, col_uid, [item], deps=[{"uid": dep["uid"], "etag": dep["content"]["uid"]}])
+    assert resp.status_code == 200, resp.data
+    assert items_api.get(f"/collection/{col_uid}/item/{item['uid']}/").status_code == 200
+
+
+def test_dep_is_scoped_to_collection(api, alice, bob, items_api, col_uid):
+    # An item with the same uid in another user's collection is not visible as a dep (nor does it clash).
+    bob_api = api.as_user(bob)
+    bob_col = collection_payload()
+    assert bob_api.post("/collection/", bob_col).status_code == 201
+    bob_item = item_payload()
+    assert batch(bob_api, bob_col["item"]["uid"], [bob_item]).status_code == 200
+
+    resp = batch(
+        items_api, col_uid, [item_payload()], deps=[{"uid": bob_item["uid"], "etag": bob_item["content"]["uid"]}]
+    )
+    assert resp.status_code == 409, resp.data
+    assert resp.data["code"] == "dep_failed"
+
+    resp = batch(items_api, col_uid, [item_payload()], deps=[{"uid": bob_item["uid"]}])
+    assert resp.status_code == 200, resp.data
+
+    # Same uid in both collections: the lookup must not hit MultipleObjectsReturned.
+    mine = item_payload(bob_item["uid"])
+    assert batch(items_api, col_uid, [mine]).status_code == 200
+    resp = batch(items_api, col_uid, [item_payload()], deps=[{"uid": mine["uid"], "etag": mine["content"]["uid"]}])
+    assert resp.status_code == 200, resp.data
