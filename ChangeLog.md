@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 0.15.1
+- Fix item dependencies (`deps` in item batch/transaction requests):
+  - A dependency without an etag (an item the client has never seen saved) now gets a regular 409 conflict if the item exists, instead of a 422 that clients couldn't parse.
+  - A dependency on an item that doesn't exist no longer causes a server error (500).
+  - Dependencies are now checked only against items in the collection being written to. Previously they were matched by uid across all collections, so a dependency could match an item in another user's collection.
+
 ## Version 0.15.0
 - Upgrade Django to 5.2 LTS (4.2 is out of security support). No database migrations: existing databases work as is.
 - Upgrade FastAPI to 0.165 and Starlette to 1.10, and update all other dependencies, fixing known vulnerabilities in msgpack, pynacl, anyio and python-dotenv.
