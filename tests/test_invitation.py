@@ -43,6 +43,23 @@ def test_fetch_user_profile(api, alice, bob):
     assert resp.status_code == 404
 
 
+def test_invite_by_shared_email(api, alice, bob, col_uid):
+    # An email shared by several users gets the same answer as an unknown one.
+    api.signup("mallory", email=bob.email)
+    alice_api = api.as_user(alice)
+
+    def fetch_user_profile(email):
+        return alice_api.get("/invitation/outgoing/fetch_user_profile/", params={"username": email})
+
+    def invite(email):
+        return alice_api.post("/invitation/outgoing/", invitation_payload(col_uid, email))
+
+    for request in (fetch_user_profile, invite):
+        shared, unknown = request(bob.email), request("nobody@example.com")
+        assert shared.status_code == 404
+        assert (shared.status_code, shared.data) == (unknown.status_code, unknown.data)
+
+
 def test_invite_list_and_accept(api, alice, bob, col_uid):
     invitation = invitation_payload(col_uid, "bob")
     assert api.as_user(alice).post("/invitation/outgoing/", invitation).status_code == 201

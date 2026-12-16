@@ -57,6 +57,16 @@ def test_login_by_email(api, alice):
     assert resp.data["salt"] == alice.salt
 
 
+def test_login_by_shared_email(api, alice):
+    # Emails aren't unique: one shared by several users identifies none of them.
+    api.signup("mallory", email=alice.email)
+    resp = api.post("/authentication/login_challenge/", {"username": alice.email}, token=None)
+    assert resp.status_code == 401
+    assert resp.data["code"] == "user_not_found"
+
+    assert api.login(alice).status_code == 200
+
+
 def test_login_unknown_user(api):
     resp = api.post("/authentication/login_challenge/", {"username": "nobody"}, token=None)
     assert resp.status_code == 401
