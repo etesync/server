@@ -34,6 +34,12 @@ def test_create_get_list(items_api, col_uid):
     assert resp.data["done"] is True
 
 
+def test_get_missing_item(items_api, col_uid):
+    resp = items_api.get(f"/collection/{col_uid}/item/{uid()}/")
+    assert resp.status_code == 404
+    assert resp.data["code"] == "does_not_exist"
+
+
 def test_list_with_collection(items_api, col_uid):
     resp = items_api.get(f"/collection/{col_uid}/item/", params={"withCollection": "true"})
     assert [x["uid"] for x in resp.data["data"]] == [col_uid]
