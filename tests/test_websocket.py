@@ -153,3 +153,19 @@ def test_session_releases_its_subscription(api, client, alice, collection, refus
         with client.websocket_connect(f"/api/v1/ws/{ticket}/") as ws:
             ws.receive_bytes()  # Catch-up
     assert channel_subscribers(col_uid) == 0
+
+
+def test_catch_up_sends_every_item_once(api, client, alice, collection):
+    col_uid = collection["item"]["uid"]
+    user_api = api.as_user(alice)
+    items = [item_payload() for _ in range(60)]
+    resp = user_api.post(f"/collection/{col_uid}/item/transaction/", {"items": items})
+    assert resp.status_code == 200, resp.data
+
+    with client.websocket_connect(f"/api/v1/ws/{subscribe(user_api, col_uid)}/") as ws:
+        pages = [unpack(ws.receive_bytes()) for _ in range(2)]
+
+    # Pages of 50, and the catch-up includes the collection's own item.
+    assert [(len(page["data"]), page["done"]) for page in pages] == [(50, False), (11, True)]
+    uids = [x["uid"] for page in pages for x in page["data"]]
+    assert sorted(uids) == sorted([col_uid, *(item["uid"] for item in items)])
