@@ -88,11 +88,11 @@ class Api:
 
     # Flows
 
-    def signup(self, username: t.Optional[str] = None) -> Account:
+    def signup(self, username: t.Optional[str] = None, email: t.Optional[str] = None) -> Account:
         username = username or f"user_{secrets.token_hex(4)}"
         account = Account(
             username=username,
-            email=f"{username}@example.com",
+            email=email or f"{username}@example.com",
             login_key=nacl.signing.SigningKey.generate(),
             identity_key=nacl.public.PrivateKey.generate(),
             salt=secrets.token_bytes(16),
