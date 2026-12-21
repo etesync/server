@@ -1,3 +1,5 @@
+import pytest
+
 from .conftest import pack, signup_payload, unpack
 
 
@@ -107,6 +109,15 @@ def test_bad_token(api):
     assert resp.data["code"] == "authentication_failed"
 
 
+@pytest.mark.parametrize(
+    "header", ["Token", "Token ", "Token with spaces"], ids=["no-credentials", "empty", "extra-parts"]
+)
+def test_malformed_authorization_header(api, header):
+    resp = api.client.get("/api/v1/collection/", headers={"Authorization": header, "Accept": "application/msgpack"})
+    assert resp.status_code == 401
+    assert unpack(resp.content)["code"] == "authentication_failed"
+
+
 def test_missing_token(api):
     resp = api.get("/collection/", token=None)
     # This was 403 before FastAPI 0.12x (APIKeyHeader changed to 401).
@@ -133,7 +144,56 @@ def test_change_password(api, alice):
     assert resp.data["user"]["encryptedContent"] == b"new content"
 
 
+def test_change_password_ends_other_sessions(api, alice, bob):
+    import nacl.signing
+
+    other_device = api.login(alice).data["token"]
+    data = api.login_response(
+        alice,
+        action="changePassword",
+        extra={"loginPubkey": bytes(nacl.signing.SigningKey.generate().verify_key), "encryptedContent": b"new"},
+    )
+    assert api.as_user(alice).post("/authentication/change_password/", data).status_code == 204
+
+    # The session that changed the password keeps working, the others of the same user end.
+    assert api.get("/collection/", token=alice.token).status_code == 200
+    assert api.get("/collection/", token=other_device).status_code == 401
+    assert api.get("/collection/", token=bob.token).status_code == 200
+
+
+def test_rejected_password_change_keeps_sessions(api, alice, bob):
+    import nacl.signing
+
+    other_device = api.login(alice).data["token"]
+    data = api.login_response(
+        alice, action="changePassword", extra={"loginPubkey": b"k" * 32, "encryptedContent": b"x"}
+    )
+    data["signature"] = nacl.signing.SigningKey.generate().sign(data["response"]).signature
+    resp = api.as_user(alice).post("/authentication/change_password/", data)
+    assert resp.status_code == 401
+    assert resp.data["code"] == "login_bad_signature"
+    assert api.get("/collection/", token=other_device).status_code == 200
+    assert api.login(alice).status_code == 200
+
+
 def test_dashboard_url_not_supported(api, alice):
     resp = api.as_user(alice).post("/authentication/dashboard_url/")
     assert resp.status_code == 400
     assert resp.data["code"] == "not_supported"
+
+
+@pytest.fixture
+def shared_email(alice, bob):
+    """An email used by both alice and bob, which identifies neither of them."""
+    from etebase_server.myauth.models import get_typed_user_model
+
+    get_typed_user_model().objects.filter(username__in=["alice", "bob"]).update(email="shared@example.com")
+    return "shared@example.com"
+
+
+def test_login_challenge_with_shared_email(api, shared_email):
+    resp = api.post("/authentication/login_challenge/", {"username": shared_email}, token=None)
+    assert resp.status_code == 401
+    assert (
+        resp.data == api.post("/authentication/login_challenge/", {"username": "nobody@example.com"}, token=None).data
+    )

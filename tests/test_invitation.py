@@ -143,3 +143,55 @@ def test_accept_when_already_member(api, alice, bob, col_uid):
     )
     assert resp.status_code == 409
     assert resp.data["code"] == "member_exists"
+
+
+def demote(account):
+    from etebase_server.django import models
+
+    models.CollectionMember.objects.filter(user__username=account.username).update(
+        accessLevel=models.AccessLevels.READ_ONLY
+    )
+
+
+def deactivate(account):
+    from etebase_server.myauth.models import get_typed_user_model
+
+    get_typed_user_model().objects.filter(username=account.username).update(is_active=False)
+
+
+@pytest.mark.parametrize("revoke_sender", [demote, deactivate], ids=["demoted", "deactivated"])
+def test_invitation_from_sender_who_is_no_longer_an_active_admin_is_void(api, alice, bob, col_uid, revoke_sender):
+    invitation = invitation_payload(col_uid, "bob", access_level=1)  # Admin
+    assert api.as_user(alice).post("/invitation/outgoing/", invitation).status_code == 201
+    revoke_sender(alice)
+
+    bob_api = api.as_user(bob)
+    accept_data = {"collectionType": secrets.token_bytes(32), "encryptionKey": b"key"}
+    resp = bob_api.post(f"/invitation/incoming/{invitation['uid']}/accept/", accept_data)
+    assert resp.status_code == 404
+    # Indistinguishable from an invitation that doesn't exist.
+    assert resp.data == bob_api.post(f"/invitation/incoming/{uid()}/accept/", accept_data).data
+    assert bob_api.get(f"/invitation/incoming/{invitation['uid']}/").status_code == 404
+    assert bob_api.delete(f"/invitation/incoming/{invitation['uid']}/").status_code == 404
+    assert bob_api.get("/invitation/incoming/").data["data"] == []
+    assert bob_api.get(f"/collection/{col_uid}/").status_code == 404
+
+
+def test_invite_to_collection_of_other_user_looks_like_missing_collection(api, alice, bob, col_uid):
+    bob_api = api.as_user(bob)
+    foreign = bob_api.post("/invitation/outgoing/", invitation_payload(col_uid, "alice"))
+    missing = bob_api.post("/invitation/outgoing/", invitation_payload(uid(), "alice"))
+    assert foreign.status_code == 404
+    assert foreign.data == missing.data
+
+
+def test_lookups_by_shared_email_look_like_unknown_email(api, alice, bob, col_uid):
+    from etebase_server.myauth.models import get_typed_user_model
+
+    get_typed_user_model().objects.filter(username__in=["alice", "bob"]).update(email="shared@example.com")
+    alice_api = api.as_user(alice)
+    for email in ["shared@example.com", "nobody@example.com"]:
+        resp = alice_api.get("/invitation/outgoing/fetch_user_profile/", params={"username": email})
+        assert resp.status_code == 404, email
+        resp = alice_api.post("/invitation/outgoing/", invitation_payload(col_uid, email))
+        assert resp.status_code == 404, email

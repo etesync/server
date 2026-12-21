@@ -13,6 +13,7 @@ from etebase_server.django import models
 from etebase_server.django.utils import CallbackContext, get_user_queryset
 from etebase_server.myauth.models import UserType, get_typed_user_model
 
+from ..db_hack import django_db_cleanup_decorator
 from ..dependencies import get_collection_queryset, get_item_queryset
 from ..exceptions import NotSupported
 from ..msgpack import MsgpackRoute, msgpack_decode, msgpack_encode
@@ -24,7 +25,7 @@ websocket_router = APIRouter(route_class=MsgpackRoute, responses=permission_resp
 CollectionQuerySet = QuerySet[models.Collection]
 
 
-TICKET_VALIDITY_SECONDS = 10
+TICKET_VALIDITY_SECONDS = 60
 
 
 class TicketRequest(BaseModel):
@@ -51,7 +52,7 @@ async def get_ticket(
     uid = nacl.encoding.URLSafeBase64Encoder.encode(nacl.utils.random(32))
     ticket_model = TicketInner(user=user.id, req=ticket_request)
     ticket_raw = msgpack_encode(ticket_model.model_dump())
-    await redisw.redis.set(uid, ticket_raw, ex=TICKET_VALIDITY_SECONDS * 1000)
+    await redisw.redis.set(uid, ticket_raw, ex=TICKET_VALIDITY_SECONDS)
     return TicketOut(ticket=uid)
 
 
@@ -103,9 +104,14 @@ async def send_item_updates(
             await websocket.send_bytes(msgpack_encode(response.model_dump()))
 
 
+@django_db_cleanup_decorator
+def has_collection_access(user: UserType, collection: models.Collection) -> bool:
+    """Whether the user is still an active member of the collection, as the HTTP API requires."""
+    return collection.members.filter(user=user, user__is_active=True).exists()
+
+
 async def redis_connector(websocket: WebSocket, ticket_model: TicketInner, user: UserType, stoken: t.Optional[str]):
-    async def producer_handler(r: aioredis.Redis, ws: WebSocket):
-        pubsub = r.pubsub()
+    async def producer_handler(pubsub: aioredis.client.PubSub, ws: WebSocket):
         channel_name = f"col.{ticket_model.req.collection}"
         await pubsub.subscribe(channel_name)
 
@@ -114,16 +120,20 @@ async def redis_connector(websocket: WebSocket, ticket_model: TicketInner, user:
         collection: t.Optional[models.Collection] = await sync_to_async(
             queryset.filter(uid=ticket_model.req.collection).first
         )()
-        if collection is None:
+        if collection is None or not user.is_active:
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
         await send_item_updates(websocket, collection, user, stoken)
 
-        async def handle_message():
+        async def handle_message() -> bool:
+            """Forward the next published message, if any; return False if the user lost access."""
             msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=20)
-            if msg and msg["type"] == "message":
-                message = msg["data"]
-                await ws.send_bytes(message)
+            if not msg or msg["type"] != "message":
+                return True
+            if not await sync_to_async(has_collection_access)(user, collection):
+                return False
+            await ws.send_bytes(msg["data"])
+            return True
 
         try:
             while True:
@@ -140,11 +150,14 @@ async def redis_connector(websocket: WebSocket, ticket_model: TicketInner, user:
                     # Web socket should never receive any data
                     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
                     return
+                if not handle.result():
+                    await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                    return
 
         except ConnectionError:
             await websocket.close(code=status.WS_1012_SERVICE_RESTART)
         except WebSocketDisconnect:
             pass
 
-    redis = redisw.redis
-    await producer_handler(redis, websocket)
+    async with redisw.redis.pubsub() as pubsub:
+        await producer_handler(pubsub, websocket)
