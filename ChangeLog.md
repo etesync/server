@@ -1,5 +1,22 @@
 # Changelog
 
+## Version 0.15.2
+Security and operational fixes, contributed by PrivateBasicsApp.
+
+- Security:
+  - Chunks referenced by an item revision are now looked up only in the item's collection. Previously a revision could reference a chunk of another user's collection by its uid (the content stays end-to-end encrypted).
+  - Websocket updates are now sent only to active members of the collection. Previously a member removed from the collection, or a deactivated user, kept receiving new items for as long as the session stayed open.
+  - Websocket tickets now expire after 60 seconds. Previously they were kept for about 2 h 47 min (the expiry was in milliseconds instead of seconds).
+  - An invitation can now be accepted only while its sender is still an active admin of the collection.
+  - Changing the password now logs out all other sessions of the user; the session that changed it stays logged in.
+  - Creating an invitation for a collection the user isn't a member of now returns 404, so it no longer reveals whether the collection exists.
+- Fixes:
+  - Websocket sessions now release their Redis connection when they end.
+  - Server errors (500s) are fixed for: an Authorization header without credentials (now 401), getting an item that doesn't exist (now 404), and looking up a user by an email that several users share (now treated as an unknown user).
+
+### Upgrade notes
+- Changing the password logs out the user's other devices.
+
 ## Version 0.15.1
 - Fix item dependencies (`deps` in item batch/transaction requests):
   - A dependency without an etag (an item the client has never seen saved) now gets a regular 409 conflict if the item exists, instead of a 422 that clients couldn't parse.
