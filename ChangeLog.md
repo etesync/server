@@ -1,5 +1,8 @@
 # Changelog
 
+## Version 0.15.3
+- Fix websocket sessions getting stuck when the client has more than 50 changed items to catch up on. Previously the server sent the first 50 items again and again until the client disconnected, and never got to sending live updates. Contributed by PrivateBasicsApp.
+
 ## Version 0.15.2
 Security and operational fixes, contributed by PrivateBasicsApp.
 
