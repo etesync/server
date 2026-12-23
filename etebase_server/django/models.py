@@ -49,7 +49,11 @@ class Collection(models.Model):
     uid = models.CharField(db_index=True, unique=True, blank=False, max_length=43, validators=[UidValidator])
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
 
-    stoken_annotation = stoken_annotation_builder(["items__revisions__stoken", "members__stoken"])
+    # Removed members count too: removing a member deletes its CollectionMember (and that stoken with it), so without
+    # them the stoken would go back in time, and clients holding the newer stoken would be rejected as stale.
+    stoken_annotation = stoken_annotation_builder(
+        ["items__revisions__stoken", "members__stoken", "removed_members__stoken"]
+    )
 
     objects: t.ClassVar[models.Manager["Collection"]]
 

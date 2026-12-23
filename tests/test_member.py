@@ -60,3 +60,29 @@ def test_member_can_write(api, alice, bob, col_uid):
     assert resp.status_code == 200, resp.data
     resp = api.as_user(alice).get(f"/collection/{col_uid}/item/{item['uid']}/")
     assert resp.status_code == 200
+
+
+@pytest.mark.parametrize("removal", ["delete", "leave"])
+def test_removing_member_advances_stoken(api, alice, bob, col_uid, removal):
+    share_collection(api, alice, bob, col_uid)
+    # Bob's membership is the newest change, so it holds the collection's stoken.
+    stoken = api.as_user(alice).get(f"/collection/{col_uid}/").data["stoken"]
+
+    if removal == "delete":
+        assert api.as_user(alice).delete(f"/collection/{col_uid}/member/bob/").status_code == 204
+    else:
+        assert api.as_user(bob).post(f"/collection/{col_uid}/member/leave/").status_code == 204
+
+    # The removal is a change: syncing from the old stoken must return the collection with a newer stoken.
+    # It used to rewind to an older one instead, so the client never saw a change and kept the old stoken,
+    # which the server then rejected as stale on every write.
+    resp = api.as_user(alice).get("/collection/", params={"stoken": stoken})
+    assert resp.status_code == 200, resp.data
+    assert [x["item"]["uid"] for x in resp.data["data"]] == [col_uid]
+    new_stoken = resp.data["data"][0]["stoken"]
+    assert new_stoken != stoken
+
+    resp = api.as_user(alice).post(
+        f"/collection/{col_uid}/item/transaction/", {"items": [item_payload()]}, params={"stoken": new_stoken}
+    )
+    assert resp.status_code == 200, resp.data
