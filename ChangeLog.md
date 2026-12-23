@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 0.15.4
+- Fix clients getting stuck with "stale stoken" errors after a member was removed from a collection, or left it. When that membership was the collection's latest change, the collection's sync token went back to an older one: clients holding the newer token saw no changes when syncing, and every write sent with that token was rejected. Removing a member now advances the token, like adding one does.
+- Fix deleting users. Deleting a user who was a member of any collection, including their own, failed with an error. Their memberships are now kept, without the user, so that deleting them can't move collection sync tokens back either. The deleted user no longer appears in member lists.
+
+### Upgrade notes
+- Includes a database migration (`0038_keep_memberships_of_deleted_users`): run `migrate` when upgrading.
+
 ## Version 0.15.3
 - Fix websocket sessions getting stuck when the client has more than 50 changed items to catch up on. Previously the server sent the first 50 items again and again until the client disconnected, and never got to sending live updates. Contributed by PrivateBasicsApp.
 
