@@ -23,7 +23,8 @@ default_queryset: MemberQuerySet = models.CollectionMember.objects.all()
 
 @django_db_cleanup_decorator
 def get_queryset(collection: models.Collection = Depends(get_collection)) -> MemberQuerySet:
-    return default_queryset.filter(collection=collection)
+    # Memberships of deleted users are kept (see CollectionMember.user), but they aren't members.
+    return default_queryset.filter(collection=collection, user__isnull=False)
 
 
 @django_db_cleanup_decorator

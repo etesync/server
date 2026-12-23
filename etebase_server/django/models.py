@@ -213,9 +213,12 @@ class AccessLevels(models.IntegerChoices):
 class CollectionMember(models.Model):
     stoken = models.OneToOneField(Stoken, on_delete=models.PROTECT, null=True)
     collection = models.ForeignKey(Collection, related_name="members", on_delete=models.CASCADE)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    # When a user is deleted their memberships stay, without a user, so their stokens keep anchoring the collection's
+    # stoken: deleting them would move it back in time, and clients holding the newer stoken would be rejected as stale.
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     encryptionKey = models.BinaryField(editable=True, blank=False, null=False)
-    collectionType = models.ForeignKey(CollectionType, on_delete=models.PROTECT, null=True)
+    # The type is the user's, and is deleted with them (see user above).
+    collectionType = models.ForeignKey(CollectionType, on_delete=models.SET_NULL, null=True)
     accessLevel = models.IntegerField(
         choices=AccessLevels.choices,
         default=AccessLevels.READ_ONLY,
@@ -247,7 +250,8 @@ class CollectionMember(models.Model):
 class CollectionMemberRemoved(models.Model):
     stoken = models.OneToOneField(Stoken, on_delete=models.PROTECT, null=True)
     collection = models.ForeignKey(Collection, related_name="removed_members", on_delete=models.CASCADE)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    # Kept when the user is deleted, like CollectionMember.user, for the same reason.
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
 
     objects: t.ClassVar[models.Manager["CollectionMemberRemoved"]]
 

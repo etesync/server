@@ -1,6 +1,6 @@
 import pytest
 
-from .conftest import item_payload
+from .conftest import collection_payload, item_payload
 from .test_invitation import share_collection
 
 
@@ -84,5 +84,31 @@ def test_removing_member_advances_stoken(api, alice, bob, col_uid, removal):
 
     resp = api.as_user(alice).post(
         f"/collection/{col_uid}/item/transaction/", {"items": [item_payload()]}, params={"stoken": new_stoken}
+    )
+    assert resp.status_code == 200, resp.data
+
+
+@pytest.mark.parametrize("already_removed", [False, True])
+def test_deleting_member_user_keeps_stoken(api, alice, bob, col_uid, already_removed):
+    from etebase_server.myauth.models import get_typed_user_model
+
+    share_collection(api, alice, bob, col_uid)
+    if already_removed:
+        assert api.as_user(bob).post(f"/collection/{col_uid}/member/leave/").status_code == 204
+    # Bob also owns a collection, which goes with him.
+    assert api.as_user(bob).post("/collection/", collection_payload()).status_code == 201
+    # Bob's membership (or its removal) is the newest change, so it holds the collection's stoken.
+    stoken = api.as_user(alice).get(f"/collection/{col_uid}/").data["stoken"]
+
+    get_typed_user_model().objects.get(username="bob").delete()
+
+    # His membership rows stay as anchors, so alice's stoken is still current: nothing to sync, and writes with it work.
+    resp = api.as_user(alice).get("/collection/", params={"stoken": stoken})
+    assert resp.status_code == 200, resp.data
+    assert resp.data["data"] == []
+    assert members(api, alice, col_uid) == {"alice": 1}
+
+    resp = api.as_user(alice).post(
+        f"/collection/{col_uid}/item/transaction/", {"items": [item_payload()]}, params={"stoken": stoken}
     )
     assert resp.status_code == 200, resp.data
