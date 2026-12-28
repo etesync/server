@@ -326,18 +326,47 @@ def process_revisions_for_item(item: models.CollectionItem, revision_data: Colle
     return revision
 
 
+class _DuplicateCollectionUid(Exception):
+    pass
+
+
+def _is_create_replay(data: CollectionIn, user: UserType) -> bool:
+    # Revision uids are random and globally unique, so a match means this exact create already succeeded
+    # (e.g. a retry after the response was lost) rather than a genuine uid collision.
+    return models.CollectionItemRevision.objects.filter(
+        uid=data.item.content.uid,
+        current=True,
+        item__uid=data.item.uid,
+        item__collection__uid=data.item.uid,
+        item__collection__owner=user,
+    ).exists()
+
+
 def _create(data: CollectionIn, user: UserType):
+    if data.item.etag is not None:
+        raise ValidationError("bad_etag", "etag is not null")
+    try:
+        _create_in_transaction(data, user)
+    except _DuplicateCollectionUid:
+        # Checked outside the failed transaction so a concurrent winner's committed rows are visible.
+        if _is_create_replay(data, user):
+            return
+        raise ValidationError(
+            "unique_uid", "Collection with this uid already exists", status_code=status.HTTP_409_CONFLICT
+        )
+
+
+def _create_in_transaction(data: CollectionIn, user: UserType):
     with transaction.atomic():
-        if data.item.etag is not None:
-            raise ValidationError("bad_etag", "etag is not null")
         instance = models.Collection(uid=data.item.uid, owner=user)
         try:
             instance.validate_unique()
         except django_exceptions.ValidationError:
-            raise ValidationError(
-                "unique_uid", "Collection with this uid already exists", status_code=status.HTTP_409_CONFLICT
-            )
-        instance.save()
+            raise _DuplicateCollectionUid()
+        try:
+            instance.save()
+        except IntegrityError:
+            raise _DuplicateCollectionUid()
 
         main_item = models.CollectionItem.objects.create(
             uid=data.item.uid, version=data.item.version, collection=instance

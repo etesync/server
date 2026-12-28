@@ -18,7 +18,55 @@ def test_create_and_get(api, alice, collection):
 
 
 def test_create_duplicate(api, alice, collection):
-    resp = api.as_user(alice).post("/collection/", collection)
+    payload = collection_payload()
+    payload["item"]["uid"] = collection["item"]["uid"]
+    resp = api.as_user(alice).post("/collection/", payload)
+    assert resp.status_code == 409
+    assert resp.data["code"] == "unique_uid"
+
+
+def test_create_duplicate_other_user_replaying_payload(api, bob, collection):
+    resp = api.as_user(bob).post("/collection/", collection)
+    assert resp.status_code == 409
+    assert resp.data["code"] == "unique_uid"
+
+
+def test_create_replay_is_idempotent(api, alice, collection):
+    user_api = api.as_user(alice)
+    resp = user_api.post("/collection/", collection)
+    assert resp.status_code == 201, resp.data
+
+    resp = user_api.get("/collection/")
+    assert [c["item"]["uid"] for c in resp.data["data"]] == [collection["item"]["uid"]]
+    resp = user_api.get(f"/collection/{collection['item']['uid']}/")
+    assert resp.data["item"]["content"]["uid"] == collection["item"]["content"]["uid"]
+
+
+def test_create_replay_after_change_conflicts(api, alice, collection):
+    user_api = api.as_user(alice)
+    col_uid = collection["item"]["uid"]
+    item = item_payload(col_uid, etag=collection["item"]["content"]["uid"], meta=b"changed")
+    resp = user_api.post(f"/collection/{col_uid}/item/batch/", {"items": [item], "deps": None})
+    assert resp.status_code == 200, resp.data
+
+    resp = user_api.post("/collection/", collection)
+    assert resp.status_code == 409
+    assert resp.data["code"] == "unique_uid"
+
+
+def test_create_race_insert_conflict(api, alice, collection, monkeypatch):
+    """The insert itself fails when a concurrent create passed the uniqueness check first."""
+    from etebase_server.django import models
+
+    monkeypatch.setattr(models.Collection, "validate_unique", lambda self, *args, **kwargs: None)
+    user_api = api.as_user(alice)
+
+    resp = user_api.post("/collection/", collection)
+    assert resp.status_code == 201, resp.data
+
+    payload = collection_payload()
+    payload["item"]["uid"] = collection["item"]["uid"]
+    resp = user_api.post("/collection/", payload)
     assert resp.status_code == 409
     assert resp.data["code"] == "unique_uid"
 
