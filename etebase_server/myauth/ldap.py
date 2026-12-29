@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.utils import timezone
 from fastapi import Depends
+from ldap.filter import escape_filter_chars
 
 from etebase_server.django.utils import CallbackContext
 from etebase_server.fastapi.dependencies import get_authenticated_user
@@ -78,7 +79,7 @@ class LDAPConnection:
         if username in self.__user_cache:
             self.__remove_cache(username)
 
-        filterstr = self.__LDAP_FILTER.replace("%s", username)
+        filterstr = self.__LDAP_FILTER.replace("%s", escape_filter_chars(username))
         try:
             result = self.__ldap_connection.search_s(self.__LDAP_SEARCH_BASE, ldap.SCOPE_SUBTREE, filterstr=filterstr)
         except ldap.NO_RESULTS_RETURNED:
