@@ -278,8 +278,10 @@ def list_multi(
     prefetch: Prefetch = PrefetchQuery,
 ):
     # FIXME: Remove the isnull part once we attach collection types to all objects ("collection-type-migration")
+    # The user is repeated here so that the type is the one of the user's own membership, not of any other member's.
     queryset = queryset.filter(
-        Q(members__collectionType__uid__in=data.collectionTypes) | Q(members__collectionType__isnull=True)
+        Q(members__collectionType__uid__in=data.collectionTypes) | Q(members__collectionType__isnull=True),
+        members__user=user,
     )
 
     return MsgpackResponse(collection_list_common(queryset, user, stoken, limit, prefetch))
