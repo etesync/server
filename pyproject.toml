@@ -76,7 +76,7 @@ combine-as-imports = true
 [tool.ty.analysis]
 # ldap: optional dependency, only needed for the LDAP integration.
 # etebase_server_settings: optional user-provided settings override module.
-allowed-unresolved-imports = ["ldap", "etebase_server_settings"]
+allowed-unresolved-imports = ["ldap.**", "etebase_server_settings"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"
