@@ -1,6 +1,7 @@
 import secrets
 
 from .conftest import collection_payload, item_payload, uid, unpack
+from .test_invitation import share_collection
 
 
 def test_create_and_get(api, alice, collection):
@@ -132,6 +133,29 @@ def test_list_multi(api, alice):
     resp = user_api.post("/collection/list_multi/", {"collectionTypes": [contacts["collectionType"]]})
     assert resp.status_code == 200, resp.data
     assert [x["item"]["uid"] for x in resp.data["data"]] == [contacts["item"]["uid"]]
+
+
+def test_list_multi_uses_the_type_of_own_membership(api, alice, bob, collection):
+    from etebase_server.django import models
+    from etebase_server.myauth.models import get_typed_user_model
+
+    def list_multi(account, collection_type):
+        resp = api.as_user(account).post("/collection/list_multi/", {"collectionTypes": [collection_type]})
+        assert resp.status_code == 200, resp.data
+        return [x["item"]["uid"] for x in resp.data["data"]]
+
+    col_uid = collection["item"]["uid"]
+    share_collection(api, alice, bob, col_uid)
+    alice_type = collection["collectionType"]
+    bob_type = bytes(models.CollectionMember.objects.get(user__username="bob").collectionType.uid)
+    assert list_multi(alice, alice_type) == [col_uid]
+    assert list_multi(bob, bob_type) == [col_uid]
+    assert list_multi(alice, bob_type) == []
+
+    # The memberships of deleted users are kept, without a type. They must not make the collection match every type.
+    get_typed_user_model().objects.get(username="bob").delete()
+    assert list_multi(alice, alice_type) == [col_uid]
+    assert list_multi(alice, secrets.token_bytes(32)) == []
 
 
 def test_prefetch_medium_omits_chunk_content(api, alice):
