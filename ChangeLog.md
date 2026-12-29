@@ -1,5 +1,9 @@
 # Changelog
 
+## Version 0.15.5
+- Security (low): when using the optional LDAP add-on, the username was not escaped before being passed to the LDAP filter which could lead to probing the directory for usernames and other attributes. No account can be created this way, no access to any encrypted data. Contributed by Daniel Marinho.
+- Better handle concurrent collection creation: used to return 500 errors, but are now idempotent if possible, and 409 if a conflict.
+
 ## Version 0.15.4
 - Fix clients getting stuck with "stale stoken" errors after a member was removed from a collection, or left it. When that membership was the collection's latest change, the collection's sync token went back to an older one: clients holding the newer token saw no changes when syncing, and every write sent with that token was rejected. Removing a member now advances the token, like adding one does.
 - Fix deleting users. Deleting a user who was a member of any collection, including their own, failed with an error. Their memberships are now kept, without the user, so that deleting them can't move collection sync tokens back either. The deleted user no longer appears in member lists.
